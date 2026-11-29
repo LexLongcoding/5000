@@ -152,7 +152,7 @@ export function newPlayer(id, name, cpu = false) {
 
 export function normalizeOptions(o = {}) {
   const variant = o.variant === 'jamain' ? 'jamain' : 'classic';
-  const dice = variant === 'jamain' ? Math.min(5, Math.max(3, Number(o.dice) || 3)) : 5;
+  const dice = 5; // Jamain always uses 5 dice too
   return { variant, dice, rule50: variant === 'classic' && !!o.rule50 };
 }
 
@@ -251,10 +251,24 @@ function bust(s, reason, dice) {
   advance(s);
 }
 
-// Classic only: can any legal pick keep the player at or under 5000?
-function playable(s, roll) {
+// 1-2-4: every other player loses their latest score line. Returns who was hit.
+function knockBack(s) {
+  const hit = [];
+  s.players.forEach((o, i) => {
+    if (i === s.current || !o.history.length) return;
+    o.history.pop();
+    o.score = o.history.length ? o.history[o.history.length - 1] : 0;
+    o.entered = o.history.length > 0;
+    o.stats.struck++;
+    hit.push(`${o.name} → ${fmt(o.score)}`);
+  });
+  return hit;
+}
+
+// Can any legal pick keep the player at or under 5000?
+function playable(s, roll, variant = 'classic') {
   const p = s.players[s.current];
-  return allSelections(roll).some((x) => p.score + s.turn.points + x.score <= TARGET);
+  return allSelections(roll, variant).some((x) => p.score + s.turn.points + x.score <= TARGET);
 }
 
 function doRoll(s, rng) {
@@ -280,9 +294,16 @@ function doRoll(s, rng) {
     if (gamble) { p.stats.push[n][1]++; p.stats.riskRoll[rb][1]++; }
     return bust(s, t.points ? `no score — loses ${fmt(t.points)}` : 'no score', dice);
   }
-  if (V === 'classic' && !playable(s, dice)) {
+  if (V === 'jamain' && dice.includes(1) && dice.includes(2) && dice.includes(4) && p.score + t.points + 1000 > TARGET) {
+    // 1-2-4 that would go over 5000: everyone else still drops back, but the roller gets nothing and the turn ends
     if (gamble) { p.stats.push[n][1]++; p.stats.riskRoll[rb][1]++; }
-    return bust(s, `would go over ${fmt(TARGET)}`, dice);
+    p.stats.strikes++;
+    const hit = knockBack(s);
+    return bust(s, `1-2-4 💥 would go over 5,000 — ${hit.length ? 'everyone else loses their last score' : 'no points'}${t.points ? `, loses ${fmt(t.points)} waiting` : ''}, turn over${hit.length ? ` (${hit.join(', ')})` : ''}`, dice);
+  }
+  if (!playable(s, dice, V)) {
+    if (gamble) { p.stats.push[n][1]++; p.stats.riskRoll[rb][1]++; }
+    return bust(s, `would go over ${fmt(TARGET)}${t.points ? ` — loses ${fmt(t.points)}` : ''}`, dice);
   }
   t.roll = dice;
   t.phase = 'choose';
@@ -303,6 +324,7 @@ function keepDice(s, idx) {
     if (p.score + t.points + score > TARGET) throw new Error('That would put you over 5000');
     t.points += score;
   } else {
+    if (p.score + t.points + score > TARGET) throw new Error('That would put you over 5,000');
     const b = jamainBest(picked);
     let waiting = b.singles;
     const now = [];
@@ -325,15 +347,7 @@ function keepDice(s, idx) {
       t.recorded += it.score;
       if (it.kind === 'strike') {
         p.stats.strikes++;
-        const hit = [];
-        s.players.forEach((o, i) => {
-          if (i === s.current || !o.history.length) return;
-          o.history.pop();
-          o.score = o.history.length ? o.history[o.history.length - 1] : 0;
-          o.entered = o.history.length > 0;
-          o.stats.struck++;
-          hit.push(`${o.name} → ${fmt(o.score)}`);
-        });
+        const hit = knockBack(s);
         log(s, `💥 ${p.name} rolled 1-2-4! +1,000 recorded (now ${fmt(ns)})${hit.length ? '. Knocked back: ' + hit.join(', ') : ''}`);
         event(s, 'strike', `💥 1-2-4! ${p.name} +1,000${hit.length ? ' — everyone loses their last score' : ''}`);
       } else {
@@ -494,7 +508,7 @@ export function previewKeep(s, idx) {
   const score = selectionScore(t.roll, idx, V);
   if (!score) return { score: 0 };
   const p = s.players[s.current];
-  if (V === 'classic' && p.score + t.points + score > TARGET) return { score, over: true };
+  if (p.score + t.points + score > TARGET) return { score, over: true };
   const sim = clone(s);
   let res;
   try {

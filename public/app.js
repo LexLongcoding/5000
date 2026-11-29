@@ -146,8 +146,7 @@ async function viewHome() {
         <button data-v="jamain" class="${variant === 'jamain' ? 'on' : ''}">Jamain rules</button>
       </div>
       <div id="jopts" ${variant === 'jamain' ? '' : 'hidden'}>
-        <p class="small muted" style="text-align:center;margin-bottom:.2rem">How many dice?</p>
-        <div class="seg" id="dicecount">${[3, 4, 5].map((n) => `<button data-n="${n}" class="${dice === n ? 'on' : ''}">${n} dice</button>`).join('')}</div>
+        <p class="small muted" style="text-align:center;margin-bottom:.2rem">Jamain rules always use 5 dice.</p>
       </div>
       <label class="check" id="r50wrap" ${variant === 'classic' ? '' : 'hidden'}><input type="checkbox" id="r50" ${rule50 ? 'checked' : ''}> Rule of 50 (can't stop on a score ending in 50)</label>
       <p class="small muted" style="margin-bottom:0"><a href="#/rules">What's the difference?</a></p>
@@ -296,7 +295,7 @@ function showEvent(ev) {
   const g = S.game;
   const who = g.players[ev.player];
   if (ev.type === 'bust') {
-    toast(`😬 No score!<div class="small" style="font-weight:600;margin-top:.3rem">${esc(ev.text)}</div>`, 'bust', 2600);
+    toast(`${/over 5,000/.test(ev.text) ? '😬 Over 5,000!' : '😬 No score!'}<div class="small" style="font-weight:600;margin-top:.3rem">${esc(ev.text)}</div>`, 'bust', 2600);
     if (controls(who) && navigator.vibrate) navigator.vibrate(200);
   } else if (ev.type === 'bank') toast(`✅ ${esc(ev.text)}`, '', 2200);
   else if (ev.type === 'win') toast(`🏆 ${esc(ev.text)}`, 'win', 3500);
@@ -832,7 +831,7 @@ function viewRules() {
         <li><b>The end:</b> when someone hits exactly 5,000 the round is finished so everyone gets the same number of turns. Match their 5,000 and you knock them back!</li>
         <li><b>Rule of 50</b> (optional): you can't stop on a score ending in 50.</li>
       </ul>
-      <h2 id="jamain">Jamain rules (3, 4 or 5 dice)</h2>
+      <h2 id="jamain">Jamain rules (5 dice)</h2>
       <table>
         <tr><th>Dice</th><th>Points</th></tr>
         <tr><td>Each single 1</td><td>100</td></tr>
@@ -844,10 +843,10 @@ function viewRules() {
       <ul>
         <li><b>Getting on the board:</b> your first score must be at least 500 and end in 00. Until then, triples just add to your waiting points.</li>
         <li><b>After you're on the board:</b> a triple is saved to your score right away as a new score line, and you keep rolling.</li>
-        <li><b>1-2-4 💥:</b> 1,000 points saved right away, and every other player loses their latest score line (they drop back to the one before, or to zero). You keep rolling. If someone loses their first score, they need 500 again to get back on.</li>
+        <li><b>1-2-4 💥:</b> 1,000 points saved right away, and every other player loses their latest score line (they drop back to the one before, or to zero). You keep rolling. If someone loses their first score, they need 500 again to get back on. If a 1-2-4 would take you over 5,000, everyone else still loses their latest score, but you get none of the points and your turn is over.</li>
         <li><b>Stopping:</b> you can only stop when your score would end in 00 — never on a 50.</li>
         <li><b>Bust:</b> a roll with no 1, no 5, no triple and no 1-2-4 loses your waiting points. Points already saved stay.</li>
-        <li><b>Over 5,000</b> loses the turn. Hit exactly 5,000 to win right away.</li>
+        <li><b>End exactly on 5,000:</b> if a roll can only take you over 5,000, your turn is over and you lose your waiting points. Points already saved stay. Hit exactly 5,000 to win right away.</li>
         <li><b>Every roll uses all the dice:</b> after a roll, the scoring dice are picked for you. Bank your points (when allowed) and end your turn, or roll all the dice again.</li>
       </ul>
       <p class="small muted">Classic rules based on <a href="https://5000.joris.re/en" target="_blank" rel="noopener">5000.joris.re</a>.</p>

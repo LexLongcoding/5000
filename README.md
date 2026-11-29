@@ -53,7 +53,7 @@ On Android, use Chrome's **⋮ → Add to Home screen**.
   Chat stays open after the game ends and disappears once the game expires (3 days). It isn't saved anywhere else.
 
 ## Picking rules
-Before starting a game, choose **Classic** or **Jamain rules**. Jamain games also let you pick **3, 4 or 5 dice**.
+Before starting a game, choose **Classic** or **Jamain rules**. Jamain games always use **5 dice**, and you must end exactly on 5,000.
 - To play alone: choose how many computer players (1 to 5) and tap **Start game**.
 
 ## Classic rules
