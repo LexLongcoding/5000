@@ -1,0 +1,13 @@
+{
+  "name": "dice-5000",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "5000 — a multiplayer French dice game for phones",
+  "scripts": {
+    "dev": "node dev-server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

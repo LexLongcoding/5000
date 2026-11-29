@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d5c3f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>5000 — Dice Game</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='18' fill='%23fffdf6' stroke='%23222' stroke-width='6'/><circle cx='30' cy='30' r='9'/><circle cx='70' cy='70' r='9'/><circle cx='50' cy='50' r='9'/><circle cx='70' cy='30' r='9'/><circle cx='30' cy='70' r='9'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a href="#/" class="brand">🎲 5000</a>
+    <span id="who" class="who"></span>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <nav class="tabs">
+    <a href="#/" data-tab="play">🎲<span>Play</span></a>
+    <a href="#/scores" data-tab="scores">🏆<span>Scores</span></a>
+    <a href="#/stats" data-tab="stats">📊<span>Stats</span></a>
+    <a href="#/rules" data-tab="rules">📖<span>Rules</span></a>
+  </nav>
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
