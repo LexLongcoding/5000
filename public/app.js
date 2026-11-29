@@ -512,16 +512,23 @@ function renderTable(g) {
         const left = ok ? pv.left : null;
         actions += `<button class="btn" id="keeproll" ${ok && !dis ? '' : 'disabled'}>${ok ? (pv.hot ? `🔥 Keep & roll all ${N} again` : `Keep & roll ${left} ${left === 1 ? 'die' : 'dice'}`) : 'Keep & roll again'}</button>`;
         const canStop = ok && pv.bank.ok;
-        const stopLabel = canStop && pv.bank.endOnly ? '✋ Keep & end my turn' : '✋ Keep & stop';
-        actions += `<button class="btn gold" id="keepstop" ${canStop && !dis ? '' : 'disabled'}>${stopLabel}${canStop ? `<span class="sub">score ${pv.bank.endOnly ? 'stays' : 'becomes'} ${fmt(pv.total)}</span>` : ''}</button>`;
-        if (ok && !pv.bank.ok && pv.bank.why) actions += `<div class="why">${esc(pv.bank.why)}</div>`;
+        if (!cur.entered && !canStop) {
+          // not on the board yet: no stopping until this turn reaches 500
+          actions += `<div class="why">Keep rolling until you reach ${E.ENTRY}${jam ? ' (ending in 00)' : ''} — or bust!</div>`;
+        } else {
+          const stopLabel = canStop && pv.bank.endOnly ? '✋ Keep & end my turn' : !cur.entered ? '🎉 Keep & get on the board' : '✋ Keep & stop';
+          actions += `<button class="btn gold" id="keepstop" ${canStop && !dis ? '' : 'disabled'}>${stopLabel}${canStop ? `<span class="sub">score ${pv.bank.endOnly ? 'stays' : 'becomes'} ${fmt(pv.total)}</span>` : ''}</button>`;
+          if (ok && !pv.bank.ok && pv.bank.why) actions += `<div class="why">${esc(pv.bank.why)}</div>`;
+        }
       }
       actions += `<button class="btn alt" id="auto" ${dis}>🪄 Pick the best dice for me</button>`;
     } else if (t.phase === 'decide') {
       const b = E.canBank(g);
       actions += `<button class="btn" id="cont" ${dis}>Roll ${t.diceLeft} dice</button>`;
-      actions += `<button class="btn gold" id="bank" ${b.ok && !dis ? '' : 'disabled'}>✋ Stop</button>`;
-      if (!b.ok && b.why) actions += `<div class="why">${esc(b.why)}</div>`;
+      if (cur.entered || b.ok) {
+        actions += `<button class="btn gold" id="bank" ${b.ok && !dis ? '' : 'disabled'}>✋ Stop</button>`;
+        if (!b.ok && b.why) actions += `<div class="why">${esc(b.why)}</div>`;
+      }
     }
   } else if (!mine) {
     actions = `<p class="muted" style="text-align:center">${cur.cpu ? 'The computer is thinking…' : `Waiting for ${esc(cur.name)}…`}</p>`;
