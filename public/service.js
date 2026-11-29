@@ -44,7 +44,7 @@ export function makeService(store) {
       old.name = p.name;
       old.games++;
       if (p === winner) old.wins++;
-      for (const k of ['turns', 'rolls', 'busts', 'banks', 'bankPoints', 'hotDice', 'offers', 'takeovers', 'takeoverBusts', 'setbacks', 'tiesDealt', 'tiesTaken']) {
+      for (const k of ['turns', 'rolls', 'busts', 'banks', 'bankPoints', 'hotDice', 'offers', 'takeovers', 'takeoverBusts', 'setbacks', 'tiesDealt', 'tiesTaken', 'strikes', 'struck']) {
         old[k] = (old[k] || 0) + (st[k] || 0);
       }
       old.bestTurn = Math.max(old.bestTurn || 0, st.bestTurn || 0);
@@ -70,19 +70,19 @@ export function makeService(store) {
           await store.lobbyRemove(id);
           continue;
         }
-        out.push({ id: g.id, host: g.players[0]?.name, players: g.players.map((p) => p.name), createdAt: g.createdAt, rule50: g.options.rule50 });
+        out.push({ id: g.id, host: g.players.find((p) => p.id === g.hostId)?.name || g.players[0]?.name, players: g.players.map((p) => p.name), createdAt: g.createdAt, rules: E.rulesLabel(g.options) });
       }
       return out.sort((a, b) => b.createdAt - a.createdAt);
     },
 
-    async create({ player, cpus = 0, rule50 = false, open = true }) {
+    async create({ player, cpus = 0, rule50 = false, variant = 'classic', dice = 5, open = true }) {
       if (!player?.id) throw err('Missing player');
       let id;
       for (let i = 0; i < 10; i++) {
         id = newId();
         if (!(await store.getGame(id))) break;
       }
-      let g = E.newGame(id, { id: player.id, name: cleanName(player.name) }, { rule50 });
+      let g = E.newGame(id, { id: player.id, name: cleanName(player.name) }, { rule50, variant, dice });
       for (let i = 0; i < Math.min(5, cpus); i++) g.players.push(E.newPlayer('cpu' + i, CPU_NAMES[i], true));
       g.open = open;
       if (!(await store.casGame(id, 0, g, GAME_TTL))) throw err('Could not create game');
@@ -149,8 +149,10 @@ export function makeService(store) {
 
     async act({ id, player, action, version }) {
       const { prev, next } = await update(id, (g) => {
-        if (version && g.version !== version) throw Object.assign(err('Game moved on — refreshing'), { stale: true });
-        return E.applyAction(g, player?.id, action);
+        if (version !== undefined && (g.sv || 0) !== version) throw Object.assign(err('Game moved on — refreshing'), { stale: true });
+        const next = E.applyAction(g, player?.id, action);
+        next.sv = (g.sv || 0) + 1;
+        return next;
       });
       if (prev.status === 'playing' && next.status === 'finished') await record(next);
       return next;
@@ -163,7 +165,7 @@ export function makeService(store) {
       if (old.status !== 'finished') throw err('Game is not over yet');
       const order = old.players.slice(old.winner).concat(old.players.slice(0, old.winner));
       const me = old.players.find((p) => p.id === player.id) || { id: player.id, name: player.name };
-      const g = await this.create({ player: me, rule50: old.options.rule50, open: old.open });
+      const g = await this.create({ player: me, ...old.options, open: old.open });
       g.players = order.map((p) => E.newPlayer(p.id, p.name, p.cpu));
       g.version++;
       await store.casGame(g.id, g.version - 1, g, GAME_TTL);
@@ -171,6 +173,20 @@ export function makeService(store) {
       const winnerId = res.next ? res.next.nextId : res.nextId;
       if (winnerId !== g.id) await store.lobbyRemove(g.id);
       return load(winnerId);
+    },
+
+    // Table chat lives on the game itself and disappears when the game expires.
+    async chat({ id, player, text }) {
+      const msg = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!msg) throw err('Type a message first');
+      const { next } = await update(id, (g) => {
+        const seat = g.players.find((p) => p.id === player.id || p.id.startsWith(player.id + '~'));
+        if (!seat) throw err('Join the table to chat');
+        const from = g.players.find((p) => p.id === player.id)?.name || cleanName(player.name);
+        g.chat = (g.chat || []).concat({ n: (g.chatN = (g.chatN || 0) + 1), pid: player.id, from, text: msg, t: Date.now() }).slice(-60);
+        return g;
+      });
+      return next;
     },
 
     async board() {

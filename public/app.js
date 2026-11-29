@@ -16,6 +16,7 @@ const me = {
   id: LS.get('d5k_id') || (() => { const id = 'u' + Math.random().toString(36).slice(2, 10); LS.set('d5k_id', id); return id; })(),
   name: LS.get('d5k_name', ''),
 };
+const gv = () => document.getElementById('gv') || app;
 const controls = (p) => p && !p.cpu && (p.id === me.id || p.id.startsWith(me.id + '~'));
 
 // ---------- backend: online (Vercel API) or this-device-only ----------
@@ -79,6 +80,7 @@ function setWho() {
 async function route() {
   clearTimers();
   toastEl.hidden = true;
+  document.getElementById('chatdock')?.remove();
   const h = location.hash.slice(1) || '/';
   const tab = h.startsWith('/scores') ? 'scores' : h.startsWith('/stats') ? 'stats' : h.startsWith('/rules') ? 'rules' : 'play';
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
@@ -122,6 +124,8 @@ function viewName(next) {
 // ---------- home ----------
 async function viewHome() {
   const rule50 = LS.get('d5k_rule50') === '1';
+  const variant = LS.get('d5k_variant', 'classic') === 'jamain' ? 'jamain' : 'classic';
+  const dice = Number(LS.get('d5k_dice', 3)) || 3;
   const banner =
     mode === 'device'
       ? `<div class="banner">📱 <b>This-phone mode.</b> No game server found, so games are played on this phone only (against the computer, or passing the phone around).</div>`
@@ -132,6 +136,19 @@ async function viewHome() {
     ${banner}
     <h1>Hi, ${esc(me.name)}! 👋</h1>
     <div id="resume"></div>
+    <div class="card">
+      <h2 style="margin-top:.2rem">Which rules?</h2>
+      <div class="seg" id="variant">
+        <button data-v="classic" class="${variant === 'classic' ? 'on' : ''}">Classic</button>
+        <button data-v="jamain" class="${variant === 'jamain' ? 'on' : ''}">Jamain rules</button>
+      </div>
+      <div id="jopts" ${variant === 'jamain' ? '' : 'hidden'}>
+        <p class="small muted" style="text-align:center;margin-bottom:.2rem">How many dice?</p>
+        <div class="seg" id="dicecount">${[3, 4, 5].map((n) => `<button data-n="${n}" class="${dice === n ? 'on' : ''}">${n} dice</button>`).join('')}</div>
+      </div>
+      <label class="check" id="r50wrap" ${variant === 'classic' ? '' : 'hidden'}><input type="checkbox" id="r50" ${rule50 ? 'checked' : ''}> Rule of 50 (can't stop on a score ending in 50)</label>
+      <p class="small muted" style="margin-bottom:0"><a href="#/rules">What's the difference?</a></p>
+    </div>
     <div class="card">
       <h2 style="margin-top:.2rem">Play against the computer</h2>
       <p class="muted small" style="text-align:center">How many computer players?</p>
@@ -146,15 +163,23 @@ async function viewHome() {
       <button class="btn blue" id="table">👥 ${mode === 'online' ? 'Start a new table' : 'Set up a pass-the-phone game'}</button>
     </div>
     ${mode === 'online' ? `<h2>Tables waiting for players</h2><div id="open"><p class="muted">Looking…</p></div>` : ''}
-    <details class="card"><summary>More options</summary>
-      <label class="check"><input type="checkbox" id="r50" ${rule50 ? 'checked' : ''}> Rule of 50 (you can't stop on a score ending in 50)</label>
-    </details>`;
+`;
 
   const opp = document.getElementById('opp');
   document.getElementById('minus').onclick = () => { S.opponents = Math.max(1, S.opponents - 1); opp.textContent = S.opponents; LS.set('d5k_cpus', S.opponents); };
   document.getElementById('plus').onclick = () => { S.opponents = Math.min(5, S.opponents + 1); opp.textContent = S.opponents; LS.set('d5k_cpus', S.opponents); };
   document.getElementById('r50').onchange = (e) => LS.set('d5k_rule50', e.target.checked ? '1' : '0');
-  const opts = () => ({ player: me, rule50: LS.get('d5k_rule50') === '1' });
+  const opts = () => ({ player: me, rule50: LS.get('d5k_rule50') === '1', variant: LS.get('d5k_variant', 'classic'), dice: Number(LS.get('d5k_dice', 3)) });
+  document.querySelectorAll('#variant button').forEach((b) => (b.onclick = () => {
+    LS.set('d5k_variant', b.dataset.v);
+    document.querySelectorAll('#variant button').forEach((x) => x.classList.toggle('on', x === b));
+    document.getElementById('jopts').hidden = b.dataset.v !== 'jamain';
+    document.getElementById('r50wrap').hidden = b.dataset.v !== 'classic';
+  }));
+  document.querySelectorAll('#dicecount button').forEach((b) => (b.onclick = () => {
+    LS.set('d5k_dice', b.dataset.n);
+    document.querySelectorAll('#dicecount button').forEach((x) => x.classList.toggle('on', x === b));
+  }));
 
   document.getElementById('solo').onclick = guard(async () => {
     const g = await call('create', { ...opts(), cpus: S.opponents, open: false });
@@ -186,7 +211,7 @@ async function viewHome() {
         el.innerHTML = list.length
           ? list.map((t) => `
             <div class="card table-item">
-              <div><b>${esc(t.host)}'s table</b><br><span class="small muted">${esc(t.players.join(', '))} · ${t.players.length}/6</span></div>
+              <div><b>${esc(t.host)}'s table</b><br><span class="small muted">${esc(t.rules || '')}<br>${esc(t.players.join(', '))} · ${t.players.length}/6</span></div>
               <button class="btn" data-join="${esc(t.id)}">Join</button>
             </div>`).join('')
           : `<p class="muted">No open tables right now. Start one above!</p>`;
@@ -215,7 +240,7 @@ function guard(fn) {
 
 // ---------- game ----------
 async function viewGame(id) {
-  app.innerHTML = `<p class="muted">Loading game…</p>`;
+  app.innerHTML = `<div id="gv"><p class="muted">Loading game…</p></div>`;
   S.game = null;
   S.sel = new Set();
   S.addingLocal = false;
@@ -226,7 +251,10 @@ async function viewGame(id) {
     S.game = g;
     S.lastChange = Date.now();
     LS.set('d5k_last', g.id);
+    S.chatSeen = (g.chat || []).at(-1)?.n || 0;
+    S.chatLast = S.chatSeen;
     renderGame();
+    updateChat(g);
   } catch (e) {
     app.innerHTML = `<div class="banner err">${esc(e.message)}</div><a class="btn" href="#/">Back to start</a>`;
     return;
@@ -246,6 +274,7 @@ async function viewGame(id) {
 function setGame(g) {
   const prev = S.game;
   S.game = g;
+  updateChat(g);
   S.lastChange = Date.now();
   if (prev && prev.status === 'lobby' && g.status === 'playing') S.eventId = null;
   const newRoll = g.lastRoll && g.lastRoll.id !== S.animRollId;
@@ -269,6 +298,8 @@ function showEvent(ev) {
   } else if (ev.type === 'bank') toast(`✅ ${esc(ev.text)}`, '', 2200);
   else if (ev.type === 'win') toast(`🏆 ${esc(ev.text)}`, 'win', 3500);
   else if (ev.type === 'start') toast(`🎲 ${esc(ev.text)}`, '', 1800);
+  else if (ev.type === 'strike') toast(esc(ev.text), 'win', 3000);
+  else if (ev.type === 'triple') toast(`📝 ${esc(ev.text)}`, '', 2000);
 }
 
 function animateRoll(dice, done) {
@@ -312,7 +343,7 @@ async function act(action, silent = false) {
   S.busy = true;
   if (!silent) renderGame();
   try {
-    const next = await call('act', { id: g.id, player: { id: controls(cur) ? cur.id : me.id }, action, version: g.version });
+    const next = await call('act', { id: g.id, player: { id: controls(cur) ? cur.id : me.id }, action, version: g.sv || 0 });
     S.busy = false;
     S.sel = new Set();
     setGame(next);
@@ -337,7 +368,7 @@ function renderGame() {
   const g = S.game;
   if (!g) return;
   if (g.status === 'cancelled') {
-    app.innerHTML = `<h1>Table closed</h1><p>The host closed this table.</p><a class="btn" href="#/">Back to start</a>`;
+    gv().innerHTML = `<h1>Table closed</h1><p>The host closed this table.</p><a class="btn" href="#/">Back to start</a>`;
     return;
   }
   if (g.status === 'lobby') return renderLobby(g);
@@ -349,9 +380,9 @@ function renderLobby(g) {
   const amIn = g.players.some((p) => p.id === me.id);
   const full = g.players.length >= E.MAX_PLAYERS;
   const link = location.origin + location.pathname + '#/g/' + g.id;
-  app.innerHTML = `
+  gv().innerHTML = `
     <h1>${mode === 'online' ? `Table <span class="code">${esc(g.id)}</span>` : 'Who is playing?'}</h1>
-    ${g.options.rule50 ? '<p class="small muted">Rule of 50 is on.</p>' : ''}
+    <p class="small muted">📜 ${esc(E.rulesLabel(g.options))}</p>
     <div class="card">
       <h3 style="margin-top:0">Players (${g.players.length} of 6)</h3>
       ${g.players.map((p, i) => `
@@ -378,6 +409,7 @@ function renderLobby(g) {
          <button class="btn red" id="leave">Leave table</button>` : ''}`;
 
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  const app = gv();
   on('join', guard(() => lobbyOp('join')));
   on('cpu', guard(() => lobbyOp('addCpu')));
   on('local', () => { S.addingLocal = true; renderGame(); document.getElementById('lname').focus(); });
@@ -420,6 +452,9 @@ function renderTable(g) {
   const multiLocal = g.players.filter(controls).length > 1;
   const who = mine ? (multiLocal ? `${esc(cur.name)}, your turn!` : 'Your turn!') : `${cur.cpu ? '🤖 ' : ''}${esc(cur.name)}'s turn`;
   const pending = g.pendingWinner !== null ? g.players[g.pendingWinner] : null;
+  const V = g.options.variant || 'classic';
+  const jam = V === 'jamain';
+  const N = g.options.dice || 5;
 
   // dice area
   let diceHtml = '';
@@ -428,7 +463,7 @@ function renderTable(g) {
   if (S.rolling) {
     diceHtml = S.rollFaces.map((v) => dieHtml(v, 'rolling')).join('');
   } else if (t.phase === 'choose') {
-    const can = new Set(E.allSelections(t.roll).flatMap((s) => s.idx));
+    const can = new Set(E.allSelections(t.roll, V).flatMap((s) => s.idx));
     diceHtml = t.roll.map((v, i) => {
       const cls = [S.justLanded ? 'land' : '', mine && S.sel.has(i) ? 'sel' : '', can.has(i) ? 'can' : 'dead'].join(' ');
       return dieHtml(v, cls, mine ? `data-i="${i}" role="button" aria-label="die showing ${v}"` : '');
@@ -449,7 +484,10 @@ function renderTable(g) {
       pv = E.previewKeep(g, [...S.sel]);
       if (!pv.score) preview = `<div class="preview bad">Those dice don't score together</div>`;
       else if (pv.over) preview = `<div class="preview bad">That would go over 5,000</div>`;
-      else preview = `<div class="preview">+${fmt(pv.score)} → ${fmt(t.points + pv.score)} this turn${pv.hot ? ' 🔥' : ''}</div>`;
+      else if (pv.forfeit) preview = `<div class="preview bad">That would go over 5,000 — you'd lose the turn</div>`;
+      else if (pv.win) preview = `<div class="preview">🏆 That makes exactly 5,000 — you win!</div>`;
+      else if (jam && pv.recordedNow) preview = `<div class="preview">+${fmt(pv.recordedNow)} saved to your score now${pv.waitingAdd ? ` · +${fmt(pv.waitingAdd)} waiting` : ''}${pv.hot ? ' 🔥' : ''}</div>`;
+      else preview = `<div class="preview">+${fmt(pv.score)} → ${fmt(t.points + (pv.waitingAdd ?? pv.score))} this turn${pv.hot ? ' 🔥' : ''}</div>`;
     }
   }
 
@@ -462,42 +500,51 @@ function renderTable(g) {
       if (o && cur.entered && cur.score + o.points <= E.TARGET) {
         actions += `<button class="btn gold" id="take" ${dis}>Take over ${esc(o.name)}'s ${fmt(o.points)}<span class="sub">and roll the ${o.diceLeft} leftover ${o.diceLeft === 1 ? 'die' : 'dice'}</span></button>`;
         actions += `<button class="btn" id="roll" ${dis}>🎲 Roll 5 fresh dice</button>`;
-      } else actions += `<button class="btn" id="roll" ${dis}>🎲 Roll the dice</button>`;
+      } else actions += `<button class="btn" id="roll" ${dis}>🎲 Roll ${t.diceLeft} dice</button>`;
     } else if (t.phase === 'choose') {
-      const ok = pv && pv.score && !pv.over;
-      const left = ok ? pv.left : null;
-      actions += `<button class="btn" id="keeproll" ${ok && !dis ? '' : 'disabled'}>${ok ? (pv.hot ? '🔥 Keep & roll all 5 again' : `Keep & roll ${left} ${left === 1 ? 'die' : 'dice'}`) : 'Keep & roll again'}</button>`;
-      const canStop = ok && pv.bank.ok;
-      actions += `<button class="btn gold" id="keepstop" ${canStop && !dis ? '' : 'disabled'}>✋ Keep & stop${canStop ? `<span class="sub">score becomes ${fmt(cur.score + t.points + pv.score)}</span>` : ''}</button>`;
-      if (ok && !pv.bank.ok && pv.bank.why) actions += `<div class="why">${esc(pv.bank.why)}</div>`;
+      const ok = pv && pv.score && !pv.over && !pv.forfeit;
+      if (ok && pv.win) {
+        actions += `<button class="btn gold" id="keeproll" ${dis}>🏆 Keep these dice and win!</button>`;
+      } else {
+        const left = ok ? pv.left : null;
+        actions += `<button class="btn" id="keeproll" ${ok && !dis ? '' : 'disabled'}>${ok ? (pv.hot ? `🔥 Keep & roll all ${N} again` : `Keep & roll ${left} ${left === 1 ? 'die' : 'dice'}`) : 'Keep & roll again'}</button>`;
+        const canStop = ok && pv.bank.ok;
+        const stopLabel = canStop && pv.bank.endOnly ? '✋ Keep & end my turn' : '✋ Keep & stop';
+        actions += `<button class="btn gold" id="keepstop" ${canStop && !dis ? '' : 'disabled'}>${stopLabel}${canStop ? `<span class="sub">score ${pv.bank.endOnly ? 'stays' : 'becomes'} ${fmt(pv.total)}</span>` : ''}</button>`;
+        if (ok && !pv.bank.ok && pv.bank.why) actions += `<div class="why">${esc(pv.bank.why)}</div>`;
+      }
       actions += `<button class="btn alt" id="auto" ${dis}>🪄 Pick the best dice for me</button>`;
     } else if (t.phase === 'decide') {
       const b = E.canBank(g);
       actions += `<button class="btn" id="cont" ${dis}>Roll ${t.diceLeft} dice</button>`;
       actions += `<button class="btn gold" id="bank" ${b.ok && !dis ? '' : 'disabled'}>✋ Stop</button>`;
+      if (!b.ok && b.why) actions += `<div class="why">${esc(b.why)}</div>`;
     }
   } else if (!mine) {
     actions = `<p class="muted" style="text-align:center">${cur.cpu ? 'The computer is thinking…' : `Waiting for ${esc(cur.name)}…`}</p>`;
   }
 
-  app.innerHTML = `
+  gv().innerHTML = `
     ${playersStrip(g)}
     ${pending ? `<div class="banner">🏁 <b>${esc(pending.name)}</b> hit 5,000! Finish the round — match it to knock them back.</div>` : ''}
     <div class="felt">
       <div class="turnline">${who}</div>
-      <div class="turnpts">${fmt(t.points)}<small>points this turn${t.tookOver ? ' (taken over)' : ''}</small></div>
-      ${!cur.entered ? `<div class="hint">Needs ${E.ENTRY} this turn to get on the board</div>` : ''}
-      <div class="kept">${t.kept.map((k) => `<span class="grp">${k.dice.map((v) => dieHtml(v, 'mini')).join('')}<em>+${fmt(k.score)}</em></span>`).join('')}</div>
+      <div class="turnpts">${fmt(t.points)}<small>${jam ? 'waiting points' : 'points this turn'}${t.tookOver ? ' (taken over)' : ''}</small></div>
+      ${!cur.entered ? `<div class="hint">Needs ${E.ENTRY}${jam ? ' (ending in 00)' : ''} this turn to get on the board</div>` : ''}
+      ${jam && t.recorded ? `<div class="hint">+${fmt(t.recorded)} already saved to the score this turn</div>` : ''}
+      <div class="kept">${t.kept.map((k) => `<span class="grp">${k.dice.map((v) => dieHtml(v, 'mini')).join('')}<em>+${fmt(k.score)}${k.recorded ? ' ✔' : ''}</em></span>`).join('')}</div>
       <div class="dice">${diceHtml}</div>
       ${caption}
       ${preview}
     </div>
     <div class="actions">${actions}</div>
+    <p class="small muted" style="text-align:center">📜 ${esc(E.rulesLabel(g.options))}</p>
     <details class="card"><summary>What happened</summary>
       <ul class="log">${g.log.slice().reverse().map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>
     </details>`;
 
   // wire up
+  const app = gv();
   app.querySelectorAll('.die[data-i]').forEach((d) => (d.onclick = () => toggleDie(Number(d.dataset.i))));
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
   on('roll', () => act({ type: 'roll' }));
@@ -507,19 +554,28 @@ function renderTable(g) {
   on('cont', () => act({ type: 'continue' }));
   on('bank', () => act({ type: 'bank' }));
   on('auto', () => {
-    const room = E.TARGET - cur.score - t.points;
-    const best = E.allSelections(t.roll).filter((s) => s.score <= room).sort((a, b) => b.score - a.score || a.idx.length - b.idx.length)[0];
+    const opts = E.allSelections(t.roll, V).map((x) => ({ ...x, pv: E.previewKeep(g, x.idx) })).filter((x) => x.pv.score && !x.pv.over && !x.pv.forfeit);
+    const val = (x) => (x.pv.win ? 1e9 : 0) + (x.pv.recordedNow || 0) + (x.pv.waitingAdd ?? x.score);
+    const best = opts.sort((a, b) => val(b) - val(a) || a.idx.length - b.idx.length)[0];
     if (best) { S.sel = new Set(best.idx); renderGame(); }
+    else toast('Every choice would go over 5,000', 'bust');
   });
 }
 
-// tapping a die also grabs the rest of its combination (combos can't be split)
+// tapping a die also grabs the rest of its combination
 function toggleDie(i) {
-  const roll = S.game.turn.roll;
+  const g = S.game;
+  const roll = g.turn.roll;
   const v = roll[i];
   const sameFace = roll.map((x, j) => (x === v ? j : -1)).filter((j) => j >= 0);
   let group = [i];
-  if (E.isStraight(roll)) group = roll.map((_, j) => j);
+  if ((g.options.variant || 'classic') === 'jamain') {
+    // 2s, 3s, 4s and 6s only score as part of a triple or a 1-2-4
+    if (!S.sel.has(i) && ![1, 5].includes(v)) {
+      if (sameFace.length >= 3) group = sameFace.slice(0, 3);
+      else if ((v === 2 || v === 4) && roll.includes(1) && roll.includes(2) && roll.includes(4)) group = [roll.indexOf(1), roll.indexOf(2), roll.indexOf(4)];
+    }
+  } else if (E.isStraight(roll)) group = roll.map((_, j) => j);
   else if (sameFace.length >= 3) group = sameFace;
   const turnOn = !S.sel.has(i);
   group.forEach((j) => (turnOn ? S.sel.add(j) : S.sel.delete(j)));
@@ -530,7 +586,7 @@ function renderFinished(g) {
   const w = g.players[g.winner];
   const order = g.players.map((p, i) => ({ ...p, i })).sort((a, b) => b.score - a.score);
   const inGame = g.players.some(controls);
-  app.innerHTML = `
+  gv().innerHTML = `
     <div class="winner card">
       <div class="big">🏆</div>
       <div><b>${esc(w.name)}</b> wins!</div>
@@ -548,6 +604,83 @@ function renderFinished(g) {
     if (ng.status === 'lobby' && ng.hostId === me.id && ng.players.every((p) => p.cpu || controls(p))) await call('start', { id: ng.id, player: me });
     go('/g/' + ng.id);
   });
+}
+
+// ---------- table chat ----------
+const QUICK = ['Nice roll! 🎉', 'Ouch! 😬', 'Your turn! 🎲', 'Good game 👏', 'Be right back ⏳'];
+
+function updateChat(g) {
+  if (mode !== 'online' || !g || !g.players.some(controls)) {
+    document.getElementById('chatdock')?.remove();
+    return;
+  }
+  let dock = document.getElementById('chatdock');
+  if (!dock) {
+    dock = document.createElement('div');
+    dock.id = 'chatdock';
+    dock.innerHTML = `
+      <button id="chatbtn" class="chatbtn" aria-label="Open chat">💬 Chat<span id="chatbadge" class="badge" hidden></span></button>
+      <div id="chatpeek" class="chatpeek" hidden></div>
+      <div id="chatpanel" class="chatpanel" hidden>
+        <div class="chathead"><b>💬 Table chat</b><button id="chatclose" class="chip">Close ✕</button></div>
+        <div id="chatlist" class="chatlist"></div>
+        <div class="chatquick">${QUICK.map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+        <form id="chatform" class="chatform"><input id="chatin" type="text" maxlength="200" placeholder="Type a message…" autocomplete="off" enterkeyhint="send"><button class="btn" type="submit">Send</button></form>
+      </div>`;
+    document.body.appendChild(dock);
+    const panel = dock.querySelector('#chatpanel');
+    const open = (on) => {
+      S.chatOpen = on;
+      panel.hidden = !on;
+      dock.querySelector('#chatbtn').hidden = on;
+      dock.querySelector('#chatpeek').hidden = true;
+      if (on) updateChat(S.game);
+    };
+    dock.querySelector('#chatbtn').onclick = () => open(true);
+    dock.querySelector('#chatpeek').onclick = () => open(true);
+    dock.querySelector('#chatclose').onclick = () => open(false);
+    const send = guard(async (text) => {
+      if (!text.trim()) return;
+      const next = await call('chat', { id: S.game.id, player: { id: me.id, name: me.name }, text });
+      setGame(next);
+    });
+    dock.querySelector('#chatform').onsubmit = async (e) => {
+      e.preventDefault();
+      const inp = dock.querySelector('#chatin');
+      const text = inp.value;
+      inp.value = '';
+      await send(text);
+      inp.focus();
+    };
+    dock.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => send(b.dataset.q)));
+    open(!!S.chatOpen);
+  }
+  const msgs = g.chat || [];
+  const lastN = msgs.at(-1)?.n || 0;
+  const list = dock.querySelector('#chatlist');
+  if (S.chatOpen) {
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    list.innerHTML = msgs.length
+      ? msgs.map((m) => `<div class="msg ${m.pid === me.id ? 'me' : ''}"><b>${esc(m.from)}</b>${esc(m.text)}</div>`).join('')
+      : `<p class="muted small" style="text-align:center">No messages yet. Say hi! 👋</p>`;
+    if (atBottom || lastN !== S.chatLast) list.scrollTop = list.scrollHeight;
+    S.chatSeen = lastN;
+  } else if (lastN > (S.chatLast || 0)) {
+    const fresh = msgs.filter((m) => m.n > (S.chatLast || 0) && m.pid !== me.id);
+    if (fresh.length) {
+      const m = fresh.at(-1);
+      const peek = dock.querySelector('#chatpeek');
+      peek.innerHTML = `<b>${esc(m.from)}:</b> ${esc(m.text)}`;
+      peek.hidden = false;
+      clearTimeout(S.peekTimer);
+      S.peekTimer = setTimeout(() => (peek.hidden = true), 5000);
+    }
+  }
+  S.chatLast = lastN;
+  const unread = S.chatOpen ? 0 : msgs.filter((m) => m.n > (S.chatSeen || 0) && m.pid !== me.id).length;
+  const badge = dock.querySelector('#chatbadge');
+  badge.hidden = !unread;
+  badge.textContent = unread;
 }
 
 // ---------- scoreboard ----------
@@ -613,6 +746,8 @@ async function viewStats() {
         <div class="kpi"><b>${s.takeovers} / ${s.offers}</b><span>scores taken over / chances</span></div>
         <div class="kpi"><b>${s.tiesDealt}</b><span>deadly ties dealt ☠️</span></div>
         <div class="kpi"><b>${s.setbacks}</b><span>knocked back by 2 crosses</span></div>
+        <div class="kpi"><b>${s.strikes || 0}</b><span>1-2-4s rolled 💥 (Jamain)</span></div>
+        <div class="kpi"><b>${s.struck || 0}</b><span>scores lost to a 1-2-4</span></div>
       </div>
     </div>
     <div class="card">
@@ -638,7 +773,9 @@ function viewRules() {
   app.innerHTML = `
     <div class="rules">
       <h1>How to play 📖</h1>
-      <p>Be the first to reach <b>exactly 5,000</b> points. You roll 5 dice.</p>
+      <p>Be the first to reach <b>exactly 5,000</b> points. Pick <b>Classic</b> or <b>Jamain rules</b> when you start a game.</p>
+      <div class="chips"><a class="chip" href="#/rules" onclick="document.getElementById('classic').scrollIntoView();return false">Classic</a><a class="chip" href="#/rules" onclick="document.getElementById('jamain').scrollIntoView();return false">Jamain rules</a></div>
+      <h2 id="classic">Classic rules (5 dice)</h2>
       <h2>What scores</h2>
       <table>
         <tr><th>Dice</th><th>Points</th></tr>
@@ -671,7 +808,25 @@ function viewRules() {
         <li><b>The end:</b> when someone hits exactly 5,000 the round is finished so everyone gets the same number of turns. Match their 5,000 and you knock them back!</li>
         <li><b>Rule of 50</b> (optional): you can't stop on a score ending in 50.</li>
       </ul>
-      <p class="small muted">Rules based on <a href="https://5000.joris.re/en" target="_blank" rel="noopener">5000.joris.re</a>.</p>
+      <h2 id="jamain">Jamain rules (3, 4 or 5 dice)</h2>
+      <table>
+        <tr><th>Dice</th><th>Points</th></tr>
+        <tr><td>Each single 1</td><td>100</td></tr>
+        <tr><td>Each single 5</td><td>50</td></tr>
+        <tr><td>Three 1s</td><td>700</td></tr>
+        <tr><td>Three 2s / 3s / 4s / 5s / 6s</td><td>200 / 300 / 400 / 500 / 600</td></tr>
+        <tr><td>1-2-4</td><td>1,000 💥</td></tr>
+      </table>
+      <ul>
+        <li><b>Getting on the board:</b> your first score must be at least 500 and end in 00. Until then, triples just add to your waiting points.</li>
+        <li><b>After you're on the board:</b> a triple is saved to your score right away as a new score line, and you keep rolling.</li>
+        <li><b>1-2-4 💥:</b> 1,000 points saved right away, and every other player loses their latest score line (they drop back to the one before, or to zero). You keep rolling. If someone loses their first score, they need 500 again to get back on.</li>
+        <li><b>Stopping:</b> you can only stop when your score would end in 00 — never on a 50.</li>
+        <li><b>Bust:</b> a roll with no 1, no 5, no triple and no 1-2-4 loses your waiting points. Points already saved stay.</li>
+        <li><b>Over 5,000</b> loses the turn. Hit exactly 5,000 to win right away.</li>
+        <li>If every die scores, you roll them all again. 🔥</li>
+      </ul>
+      <p class="small muted">Classic rules based on <a href="https://5000.joris.re/en" target="_blank" rel="noopener">5000.joris.re</a>.</p>
     </div>`;
 }
 

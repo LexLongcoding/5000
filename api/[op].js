@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     else if (op === 'game') out = await svc.get({ id: req.query.id });
     else if (op === 'board') out = await svc.board();
     else if (req.method !== 'POST') return res.status(405).json({ error: 'POST required' });
-    else if (['create', 'join', 'addCpu', 'removePlayer', 'start', 'act', 'rematch'].includes(op)) out = await svc[op](body);
+    else if (['create', 'join', 'addCpu', 'removePlayer', 'start', 'act', 'rematch', 'chat'].includes(op)) out = await svc[op](body);
     else return res.status(404).json({ error: 'Unknown route' });
     res.status(200).json(out);
   } catch (e) {

@@ -46,9 +46,14 @@ On Android, use Chrome's **⋮ → Add to Home screen**.
 - One person taps **Start a new table**. Everyone else taps **Join** under *Tables waiting for players*, or the host taps **Send the invite link**.
 - The host can also **Add a computer player**. **Add a player on this phone** lets two people share one phone.
 - The host taps **Start the game**.
+- Tap **💬 Chat** (top right) to send messages to the table. The quick buttons ("Nice roll! 🎉", "Ouch! 😬" and so on) send with one tap.
+  Chat stays open after the game ends and disappears once the game expires (3 days). It isn't saved anywhere else.
+
+## Picking rules
+Before starting a game, choose **Classic** or **Jamain rules**. Jamain games also let you pick **3, 4 or 5 dice**.
 - To play alone: choose how many computer players (1 to 5) and tap **Start game**.
 
-## Rules used
+## Classic rules
 These are the rules from https://5000.joris.re/en. Wherever that page was unclear, I made a choice, listed here:
 - Singles: 1 = 100, 5 = 50. Three of a kind = face × 100 (three 1s = 1,000). Four of a kind = double, five of a kind = triple. Four 1s = 2,000. **Five 1s in one roll wins instantly.** A straight (1-5 or 2-6) = 500 and counts as using all 5 dice.
 - Combinations count only within one roll and can't be split.
@@ -60,6 +65,23 @@ These are the rules from https://5000.joris.re/en. Wherever that page was unclea
 - Going over 5,000 is a bust.
 - When someone hits exactly 5,000, the round finishes so everyone has had the same number of turns. Matching their 5,000 knocks them back through the deadly tie.
 - Optional **Rule of 50** (in *More options*): you can't stop on a total ending in 50.
+
+## Jamain rules
+- Single 1 = 100, single 5 = 50. Three of a kind = face × 100, except three 1s = 700. A 1-2-4 = 1,000.
+- To get on the board, your first stop must be at least 500 and end in 00. Until then, triples count as waiting points like everything else.
+- After you're on the board, a triple is saved to your score straight away as a new score line, and you keep rolling.
+- A **1-2-4** saves 1,000 straight away and crosses out every opponent's latest score line. Each opponent drops back to their previous line, or to 0. Anyone whose first 500 gets crossed out has to earn 500 again. You keep rolling.
+- After you're on the board, you can only stop when your total ends in 00.
+- A roll with no 1, no 5, no triple and no 1-2-4 is a bust. You lose your waiting points, but points already saved stay.
+- Going over 5,000 loses the turn. Reaching exactly 5,000 wins straight away.
+
+Choices I made where the Jamain rules didn't say:
+- A 1-2-4 is saved immediately even before you're on the board. 1,000 counts as getting on.
+- With 4 or 5 dice, the extra dice in a four or five of a kind score as single 1s and 5s (four 1s = 700 + 100). Other faces don't score.
+- If every die scores, you roll them all again.
+- No crosses, no deadly tie and no taking over. Those are Classic-only rules.
+- You pick which dice to keep, so you can skip a triple or 1-2-4 that would take you over 5,000.
+- If your points were already saved this turn and nothing is waiting, you can choose **Keep & end my turn**.
 
 ## Free plan limits
 Upstash's free plan includes 500,000 database operations a month. Each phone checks the game about once a second while it's open.
