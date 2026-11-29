@@ -29,6 +29,9 @@ Go to https://github.com/signup. GitHub stores the game's files.
 4. In about a minute you get a web address like `https://dice-5000-xyz.vercel.app`. The game works there now, but online play isn't reliable until you finish step 4.
 
 ### 4. Add the free database (needed for playing across phones)
+Either of Vercel's free Redis options works: **Redis** (from Redis Inc., free 30 MB, sets `KV_REDIS_URL`) or **Upstash for Redis** (sets `KV_REST_API_URL` / `KV_REST_API_TOKEN`). The game finds whichever one is connected.
+Steps for Upstash are below. For **Redis**, set High Availability to **None** to see the Free plan, and connect it to the project the same way.
+
 1. In your Vercel project, open the **Storage** tab and click **Create Database**. Choose **Upstash for Redis** from the Marketplace.
 2. Pick the **Free** plan, choose any region near you, and **connect it to the `dice-5000` project**.
    This adds the settings the game needs (`KV_REST_API_URL`, `KV_REST_API_TOKEN`) on its own.
@@ -84,7 +87,7 @@ Choices I made where the Jamain rules didn't say:
 - If your points were already saved this turn and nothing is waiting, you can choose **Keep & end my turn**.
 
 ## Free plan limits
-Upstash's free plan includes 500,000 database operations a month. Each phone checks the game about once a second while it's open.
+The **Redis** free plan (30 MB) has no monthly command limit, which is plenty for family games. Upstash's free plan includes 500,000 database operations a month. Each phone checks the game about once a second while it's open.
 That works out to roughly 80 hours of two-phone play a month, which is far more than family games need. Phones stop checking when the screen is off or the tab isn't showing.
 
 ## Files

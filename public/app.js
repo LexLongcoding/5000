@@ -22,6 +22,7 @@ const controls = (p) => p && !p.cpu && (p.id === me.id || p.id.startsWith(me.id 
 // ---------- backend: online (Vercel API) or this-device-only ----------
 let mode = 'device';
 let storage = 'device';
+let storageError = '';
 let local = null;
 
 async function detectBackend() {
@@ -30,7 +31,7 @@ async function detectBackend() {
     setTimeout(() => ctl.abort(), 4000);
     const r = await fetch('api/ping', { cache: 'no-store', signal: ctl.signal });
     const j = await r.json();
-    if (j.ok) { mode = 'online'; storage = j.storage; return; }
+    if (j.ok) { mode = 'online'; storage = j.storage; storageError = j.error || ''; return; }
   } catch {}
   mode = 'device';
   local = makeService(makeLocalStore('d5k_device'));
@@ -129,6 +130,8 @@ async function viewHome() {
   const banner =
     mode === 'device'
       ? `<div class="banner">📱 <b>This-phone mode.</b> No game server found, so games are played on this phone only (against the computer, or passing the phone around).</div>`
+      : storage === 'error'
+        ? `<div class="banner err">⚠️ The game can't reach its database right now${storageError ? ` (${esc(storageError)})` : ''}. Online games won't work until this is fixed.</div>`
       : storage === 'memory'
         ? `<div class="banner err">⚠️ Online play isn't fully set up: the free database hasn't been connected yet, so games may vanish. See the setup guide (step 4).</div>`
         : '';
