@@ -447,6 +447,15 @@ function playersStrip(g) {
     </div>`).join('')}</div>`;
 }
 
+// best legal set of dice to keep from the current roll
+function bestPick(g) {
+  const V = g.options.variant || 'classic';
+  const opts = E.allSelections(g.turn.roll, V).map((x) => ({ ...x, pv: E.previewKeep(g, x.idx) })).filter((x) => x.pv.score && !x.pv.over && !x.pv.forfeit);
+  const val = (x) => (x.pv.win ? 1e9 : 0) + (x.pv.recordedNow || 0) + (x.pv.waitingAdd ?? x.score);
+  const more = V === 'jamain' ? -1 : 1; // Jamain: on a tie, take more dice (they're all rolled again anyway)
+  return opts.sort((a, b) => val(b) - val(a) || more * (a.idx.length - b.idx.length))[0] || null;
+}
+
 function renderTable(g) {
   if (g.status === 'finished') return renderFinished(g);
   const t = g.turn;
@@ -462,7 +471,12 @@ function renderTable(g) {
   // dice area
   let diceHtml = '';
   let caption = '';
-  if (S.selKey !== String(g.lastRoll?.id)) { S.sel = new Set(); S.selKey = String(g.lastRoll?.id); }
+  if (S.selKey !== String(g.lastRoll?.id)) {
+    S.selKey = String(g.lastRoll?.id);
+    // Jamain: every roll uses all the dice, so the scoring dice are picked for you
+    const b = mine && jam && t.phase === 'choose' ? bestPick(g) : null;
+    S.sel = new Set(b ? b.idx : []);
+  }
   if (S.rolling) {
     diceHtml = S.rollFaces.map((v) => dieHtml(v, 'rolling')).join('');
   } else if (t.phase === 'choose') {
@@ -510,18 +524,18 @@ function renderTable(g) {
         actions += `<button class="btn gold" id="keeproll" ${dis}>🏆 Keep these dice and win!</button>`;
       } else {
         const left = ok ? pv.left : null;
-        actions += `<button class="btn" id="keeproll" ${ok && !dis ? '' : 'disabled'}>${ok ? (pv.hot ? `🔥 Keep & roll all ${N} again` : `Keep & roll ${left} ${left === 1 ? 'die' : 'dice'}`) : 'Keep & roll again'}</button>`;
+        actions += `<button class="btn" id="keeproll" ${ok && !dis ? '' : 'disabled'}>${jam ? (ok ? `🎲 Keep +${fmt(pv.score)} & roll all ${N} again` : `Roll all ${N} again`) : ok ? (pv.hot ? `🔥 Keep & roll all ${N} again` : `Keep & roll ${left} ${left === 1 ? 'die' : 'dice'}`) : 'Keep & roll again'}</button>`;
         const canStop = ok && pv.bank.ok;
         if (!cur.entered && !canStop) {
           // not on the board yet: no stopping until this turn reaches 500
           actions += `<div class="why">Keep rolling until you reach ${E.ENTRY}${jam ? ' (ending in 00)' : ''} — or bust!</div>`;
         } else {
-          const stopLabel = canStop && pv.bank.endOnly ? '✋ Keep & end my turn' : !cur.entered ? '🎉 Keep & get on the board' : '✋ Keep & stop';
+          const stopLabel = canStop && pv.bank.endOnly ? (jam ? '✋ End my turn' : '✋ Keep & end my turn') : !cur.entered ? (jam ? '🎉 Bank & get on the board' : '🎉 Keep & get on the board') : jam ? `✋ Bank +${fmt(pv.score)} & end turn` : '✋ Keep & stop';
           actions += `<button class="btn gold" id="keepstop" ${canStop && !dis ? '' : 'disabled'}>${stopLabel}${canStop ? `<span class="sub">score ${pv.bank.endOnly ? 'stays' : 'becomes'} ${fmt(pv.total)}</span>` : ''}</button>`;
           if (ok && !pv.bank.ok && pv.bank.why) actions += `<div class="why">${esc(pv.bank.why)}</div>`;
         }
       }
-      actions += `<button class="btn alt" id="auto" ${dis}>🪄 Pick the best dice for me</button>`;
+      if (!jam) actions += `<button class="btn alt" id="auto" ${dis}>🪄 Pick the best dice for me</button>`;
     } else if (t.phase === 'decide') {
       const b = E.canBank(g);
       actions += `<button class="btn" id="cont" ${dis}>Roll ${t.diceLeft} dice</button>`;
@@ -564,9 +578,7 @@ function renderTable(g) {
   on('cont', () => act({ type: 'continue' }));
   on('bank', () => act({ type: 'bank' }));
   on('auto', () => {
-    const opts = E.allSelections(t.roll, V).map((x) => ({ ...x, pv: E.previewKeep(g, x.idx) })).filter((x) => x.pv.score && !x.pv.over && !x.pv.forfeit);
-    const val = (x) => (x.pv.win ? 1e9 : 0) + (x.pv.recordedNow || 0) + (x.pv.waitingAdd ?? x.score);
-    const best = opts.sort((a, b) => val(b) - val(a) || a.idx.length - b.idx.length)[0];
+    const best = bestPick(g);
     if (best) { S.sel = new Set(best.idx); renderGame(); }
     else toast('Every choice would go over 5,000', 'bust');
   });
@@ -729,18 +741,20 @@ async function viewStats() {
   const s = list.find((x) => x.name === statsPick);
 
   const style = (x) => {
-    const stops = [1, 2, 3, 4, 5].reduce((a, n) => a + x.stopWith[n], 0);
-    if (!stops) return { label: '—', avg: 0 };
-    const avg = [1, 2, 3, 4, 5].reduce((a, n) => a + n * x.stopWith[n], 0) / stops;
-    return { avg, label: avg >= 3 ? '🐢 Careful' : avg >= 2 ? '⚖️ Balanced' : '🔥 Daring' };
+    if (!x.banks) return { label: '—', avg: 0 };
+    const avg = x.bankPoints / x.banks;
+    return { avg, label: avg < 500 ? '🐢 Careful' : avg < 1000 ? '⚖️ Balanced' : '🔥 Daring' };
   };
   const st = style(s);
-  const pushRows = [1, 2, 3, 4, 5].map((n) => {
-    const [tries, busts] = s.push[n];
-    return `<div class="hbar"><span>${n} ${n === 1 ? 'die' : 'dice'}</span><div class="track"><div class="fill warm" style="width:${pct(busts, tries)}%"></div></div><span class="v">${tries ? pct(busts, tries) + '%' : '—'}</span></div>`;
+  const BUCKETS = ['< 300', '300–599', '600–999', '1,000+'];
+  const rr = s.riskRoll || [[0, 0], [0, 0], [0, 0], [0, 0]];
+  const sa = s.stopAt || [0, 0, 0, 0];
+  const pushRows = BUCKETS.map((label, k) => {
+    const [tries, busts] = rr[k];
+    return `<div class="hbar"><span>${label}</span><div class="track"><div class="fill warm" style="width:${pct(busts, tries)}%"></div></div><span class="v">${tries ? pct(busts, tries) + '%' : '—'}</span></div>`;
   }).join('');
-  const stops = [1, 2, 3, 4, 5].reduce((a, n) => a + s.stopWith[n], 0);
-  const stopRows = [1, 2, 3, 4, 5].map((n) => `<div class="hbar"><span>${n} left</span><div class="track"><div class="fill" style="width:${pct(s.stopWith[n], stops)}%"></div></div><span class="v">${s.stopWith[n]}</span></div>`).join('');
+  const stops = sa.reduce((a, n) => a + n, 0);
+  const stopRows = BUCKETS.map((label, k) => `<div class="hbar"><span>${label}</span><div class="track"><div class="fill" style="width:${pct(sa[k], stops)}%"></div></div><span class="v">${sa[k]}</span></div>`).join('');
 
   app.innerHTML = `
     <h1>Stats 📊</h1>
@@ -752,7 +766,7 @@ async function viewStats() {
         <div class="kpi"><b>${fmt(s.banks ? Math.round(s.bankPoints / s.banks) : 0)}</b><span>average points when stopping</span></div>
         <div class="kpi"><b>${fmt(s.bestTurn)}</b><span>best single turn</span></div>
         <div class="kpi"><b>${pct(s.busts, s.turns)}%</b><span>turns that went bust</span></div>
-        <div class="kpi"><b>${s.hotDice}</b><span>times all 5 dice scored 🔥</span></div>
+        <div class="kpi"><b>${s.hotDice}</b><span>times all 5 dice scored 🔥 (Classic)</span></div>
         <div class="kpi"><b>${s.takeovers} / ${s.offers}</b><span>scores taken over / chances</span></div>
         <div class="kpi"><b>${s.tiesDealt}</b><span>deadly ties dealt ☠️</span></div>
         <div class="kpi"><b>${s.setbacks}</b><span>knocked back by 2 crosses</span></div>
@@ -762,12 +776,12 @@ async function viewStats() {
     </div>
     <div class="card">
       <h3 style="margin-top:.2rem">Pushing your luck</h3>
-      <p class="small muted">When ${esc(s.name)} chose to roll again, how often it went bust — by how many dice were thrown.</p>
+      <p class="small muted">When ${esc(s.name)} chose to roll again, how often it went bust — by how many points were at risk.</p>
       ${pushRows}
     </div>
     <div class="card">
       <h3 style="margin-top:.2rem">When they decide to stop</h3>
-      <p class="small muted">How many dice were still in hand each time ${esc(s.name)} chose to stop. More dice left = more careful.</p>
+      <p class="small muted">How many points ${esc(s.name)} had this turn each time they chose to stop.</p>
       ${stopRows}
     </div>
     <h2>Everyone</h2>
@@ -834,7 +848,7 @@ function viewRules() {
         <li><b>Stopping:</b> you can only stop when your score would end in 00 — never on a 50.</li>
         <li><b>Bust:</b> a roll with no 1, no 5, no triple and no 1-2-4 loses your waiting points. Points already saved stay.</li>
         <li><b>Over 5,000</b> loses the turn. Hit exactly 5,000 to win right away.</li>
-        <li>If every die scores, you roll them all again. 🔥</li>
+        <li><b>Every roll uses all the dice:</b> after a roll, the scoring dice are picked for you. Bank your points (when allowed) and end your turn, or roll all the dice again.</li>
       </ul>
       <p class="small muted">Classic rules based on <a href="https://5000.joris.re/en" target="_blank" rel="noopener">5000.joris.re</a>.</p>
     </div>`;

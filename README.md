@@ -77,6 +77,7 @@ These are the rules from https://5000.joris.re/en. Wherever that page was unclea
 - After you're on the board, you can only stop when your total ends in 00.
 - A roll with no 1, no 5, no triple and no 1-2-4 is a bust. You lose your waiting points, but points already saved stay.
 - Going over 5,000 loses the turn. Reaching exactly 5,000 wins straight away.
+- **Every roll uses all the dice.** After each roll the scoring dice are picked for you (you can tap to change the pick). Bank your points, if the rules above allow it, and end your turn, or roll all the dice again. There's no "roll only the leftover dice" and no hot-dice bonus.
 
 Choices I made where the Jamain rules didn't say:
 - A 1-2-4 is saved immediately even before you're on the board. 1,000 counts as getting on.

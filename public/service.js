@@ -53,6 +53,15 @@ export function makeService(store) {
         old.push[n][1] += st.push[n][1];
         old.stopWith[n] += st.stopWith[n];
       }
+      old.riskRoll = old.riskRoll || [[0, 0], [0, 0], [0, 0], [0, 0]];
+      old.stopAt = old.stopAt || [0, 0, 0, 0];
+      const rr = st.riskRoll || [];
+      const sa = st.stopAt || [];
+      for (let k = 0; k < 4; k++) {
+        old.riskRoll[k][0] += (rr[k] || [0, 0])[0];
+        old.riskRoll[k][1] += (rr[k] || [0, 0])[1];
+        old.stopAt[k] += sa[k] || 0;
+      }
       await store.putStats(key, old);
     }
     await store.lobbyRemove(g.id);

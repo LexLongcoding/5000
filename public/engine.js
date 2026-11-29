@@ -133,7 +133,17 @@ export function newStats() {
     push: { 1: [0, 0], 2: [0, 0], 3: [0, 0], 4: [0, 0], 5: [0, 0] },
     // how many dice were still in hand when the player chose to stop
     stopWith: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    // re-rolls by points at risk (<300, 300-599, 600-999, 1000+): [attempts, busts]
+    riskRoll: [[0, 0], [0, 0], [0, 0], [0, 0]],
+    // points this turn when the player chose to stop, same buckets
+    stopAt: [0, 0, 0, 0],
   };
+}
+const riskBucket = (pts) => (pts < 300 ? 0 : pts < 600 ? 1 : pts < 1000 ? 2 : 3);
+function ensureStats(st) {
+  if (!st.riskRoll) st.riskRoll = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  if (!st.stopAt) st.stopAt = [0, 0, 0, 0];
+  return st;
 }
 
 export function newPlayer(id, name, cpu = false) {
@@ -255,7 +265,9 @@ function doRoll(s, rng) {
   const dice = rollDice(n, rng);
   p.stats.rolls++;
   const gamble = !t.firstThrow;
-  if (gamble) p.stats.push[n][0]++;
+  const rb = riskBucket(t.points);
+  ensureStats(p.stats);
+  if (gamble) { p.stats.push[n][0]++; p.stats.riskRoll[rb][0]++; }
   t.firstThrow = false;
   if (V === 'classic' && n === 5 && dice.every((v) => v === 1)) {
     p.score = TARGET;
@@ -265,11 +277,11 @@ function doRoll(s, rng) {
     return finish(s, s.current);
   }
   if (!allSelections(dice, V).length) {
-    if (gamble) p.stats.push[n][1]++;
+    if (gamble) { p.stats.push[n][1]++; p.stats.riskRoll[rb][1]++; }
     return bust(s, t.points ? `no score — loses ${fmt(t.points)}` : 'no score', dice);
   }
   if (V === 'classic' && !playable(s, dice)) {
-    if (gamble) p.stats.push[n][1]++;
+    if (gamble) { p.stats.push[n][1]++; p.stats.riskRoll[rb][1]++; }
     return bust(s, `would go over ${fmt(TARGET)}`, dice);
   }
   t.roll = dice;
@@ -336,12 +348,17 @@ function keepDice(s, idx) {
     t.points += waiting;
   }
   t.kept.push({ dice: picked, score, recorded });
-  t.diceLeft -= picked.length;
   t.roll = [];
-  if (t.diceLeft === 0) {
+  if (V === 'jamain') {
+    // Jamain house rule: every roll uses all the dice
     t.diceLeft = diceOf(s);
-    p.stats.hotDice++;
-    log(s, `🔥 ${p.name} used all the dice — rolls all ${t.diceLeft} again`);
+  } else {
+    t.diceLeft -= picked.length;
+    if (t.diceLeft === 0) {
+      t.diceLeft = diceOf(s);
+      p.stats.hotDice++;
+      log(s, `🔥 ${p.name} used all the dice — rolls all ${t.diceLeft} again`);
+    }
   }
   t.phase = 'decide';
   return 'ok';
@@ -384,6 +401,8 @@ function doBank(s) {
   p.stats.bankPoints += t.points;
   p.stats.bestTurn = Math.max(p.stats.bestTurn, t.points + t.recorded);
   p.stats.stopWith[t.diceLeft]++;
+  ensureStats(p.stats);
+  p.stats.stopAt[riskBucket(t.points)]++;
   log(s, `${p.name} stops with +${fmt(t.points)} → ${fmt(total)}`);
   let text = `${p.name} +${fmt(t.points)}`;
   if (V === 'jamain') {
@@ -483,7 +502,7 @@ export function previewKeep(s, idx) {
   } catch {
     return { score: 0 };
   }
-  const hot = t.roll.length === idx.length;
+  const hot = V === 'classic' && t.roll.length === idx.length;
   if (res === 'ended') {
     const win = sim.status === 'finished';
     return { score, ended: true, win, forfeit: !win, hot };
@@ -562,8 +581,10 @@ function shouldBank(s, diceLeft, mustHit5000) {
   }
   const room = TARGET - total;
   if (room < 50) return true;
-  if (room <= 300 && diceLeft <= 2) return true;
-  const thr = V === 'jamain' ? { 1: 100, 2: 200, 3: 400, 4: 600, 5: 1000 }[diceLeft] : { 1: 200, 2: 300, 3: 400, 4: 700, 5: 2000 }[diceLeft];
+  if (V === 'jamain' && room <= 300) return true;
+  if (V === 'classic' && room <= 300 && diceLeft <= 2) return true;
+  // Jamain: every roll uses all the dice, so the risk only depends on how many dice the game uses
+  const thr = V === 'jamain' ? ({ 3: 300, 4: 600, 5: 1200 }[diceOf(s)] || 600) : { 1: 200, 2: 300, 3: 400, 4: 700, 5: 2000 }[diceLeft];
   const leader = Math.max(...s.players.map((o) => o.score));
   const bold = leader - total > 2000 ? 1.4 : 1;
   return pts >= thr * bold;
