@@ -126,7 +126,7 @@ function viewName(next) {
 async function viewHome() {
   const rule50 = LS.get('d5k_rule50') === '1';
   const variant = LS.get('d5k_variant', 'classic') === 'jamain' ? 'jamain' : 'classic';
-  const dice = Number(LS.get('d5k_dice', 3)) || 3;
+  const dice = [3, 4, 5].includes(Number(LS.get('d5k_dice', 5))) ? Number(LS.get('d5k_dice', 5)) : 5;
   const banner =
     mode === 'device'
       ? `<div class="banner">📱 <b>This-phone mode.</b> No game server found, so games are played on this phone only (against the computer, or passing the phone around).</div>`
@@ -146,7 +146,10 @@ async function viewHome() {
         <button data-v="jamain" class="${variant === 'jamain' ? 'on' : ''}">Jamain rules</button>
       </div>
       <div id="jopts" ${variant === 'jamain' ? '' : 'hidden'}>
-        <p class="small muted" style="text-align:center;margin-bottom:.2rem">Jamain rules always use 5 dice.</p>
+        <p class="small muted" style="text-align:center;margin-bottom:.2rem">How many dice? (used for every roll this game)</p>
+        <div class="seg" id="dicecount">
+          ${[3, 4, 5].map((n) => `<button data-n="${n}" class="${dice === n ? 'on' : ''}">${n} dice</button>`).join('')}
+        </div>
       </div>
       <label class="check" id="r50wrap" ${variant === 'classic' ? '' : 'hidden'}><input type="checkbox" id="r50" ${rule50 ? 'checked' : ''}> Rule of 50 (can't stop on a score ending in 50)</label>
       <p class="small muted" style="margin-bottom:0"><a href="#/rules">What's the difference?</a></p>
@@ -171,7 +174,7 @@ async function viewHome() {
   document.getElementById('minus').onclick = () => { S.opponents = Math.max(1, S.opponents - 1); opp.textContent = S.opponents; LS.set('d5k_cpus', S.opponents); };
   document.getElementById('plus').onclick = () => { S.opponents = Math.min(5, S.opponents + 1); opp.textContent = S.opponents; LS.set('d5k_cpus', S.opponents); };
   document.getElementById('r50').onchange = (e) => LS.set('d5k_rule50', e.target.checked ? '1' : '0');
-  const opts = () => ({ player: me, rule50: LS.get('d5k_rule50') === '1', variant: LS.get('d5k_variant', 'classic'), dice: Number(LS.get('d5k_dice', 3)) });
+  const opts = () => ({ player: me, rule50: LS.get('d5k_rule50') === '1', variant: LS.get('d5k_variant', 'classic'), dice: Number(LS.get('d5k_dice', 5)) || 5 });
   document.querySelectorAll('#variant button').forEach((b) => (b.onclick = () => {
     LS.set('d5k_variant', b.dataset.v);
     document.querySelectorAll('#variant button').forEach((x) => x.classList.toggle('on', x === b));
@@ -831,7 +834,8 @@ function viewRules() {
         <li><b>The end:</b> when someone hits exactly 5,000 the round is finished so everyone gets the same number of turns. Match their 5,000 and you knock them back!</li>
         <li><b>Rule of 50</b> (optional): you can't stop on a score ending in 50.</li>
       </ul>
-      <h2 id="jamain">Jamain rules (5 dice)</h2>
+      <h2 id="jamain">Jamain rules (3, 4 or 5 dice)</h2>
+      <p>When you start a Jamain game, pick <b>3, 4 or 5 dice</b>. Every roll in that game uses that many dice. Fewer dice means fewer chances to score on each roll, so busts come more often.</p>
       <table>
         <tr><th>Dice</th><th>Points</th></tr>
         <tr><td>Each single 1</td><td>100</td></tr>

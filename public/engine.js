@@ -152,7 +152,8 @@ export function newPlayer(id, name, cpu = false) {
 
 export function normalizeOptions(o = {}) {
   const variant = o.variant === 'jamain' ? 'jamain' : 'classic';
-  const dice = 5; // Jamain always uses 5 dice too
+  // Jamain lets the table pick 3, 4 or 5 dice for the whole game; Classic is always 5
+  const dice = variant === 'jamain' && [3, 4, 5].includes(Number(o.dice)) ? Number(o.dice) : 5;
   return { variant, dice, rule50: variant === 'classic' && !!o.rule50 };
 }
 
